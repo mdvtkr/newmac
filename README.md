@@ -8,6 +8,8 @@ Sets up a new MacBook. Open Terminal and run:
 
 Do not prefix it with `sudo`; it asks for your password itself.
 
+Works on both Apple chip and Intel Macs; the script detects which one it is on.
+
 It will:
 
 1. Install Homebrew if missing, then run `brew update` and `brew upgrade`
@@ -18,3 +20,10 @@ It will:
 Apps already in `/Applications` are skipped, so it is safe to run again.
 
 To add an app, add a `"cask|App Name"` line to `APPS` in `install.sh`.
+
+## Intel Macs
+
+Homebrew's official installer no longer supports Intel, so the script installs
+Homebrew from git into `/usr/local`. This needs Apple's Command Line Tools; click
+Install when macOS asks. Homebrew plans to stop running on Intel in or after
+September 2027.
