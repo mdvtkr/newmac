@@ -9,6 +9,7 @@ APPS=(
   "karabiner-elements|Karabiner-Elements"
   "betterdisplay|BetterDisplay"
   "aldente|AlDente"
+  "tailscale-app|Tailscale"
 )
 FILEZILLA_URL="https://filezilla-project.org/download.php?type=client"
 
@@ -85,7 +86,11 @@ setup_homebrew() {
   # Only look in the prefix for this chip: a Mac migrated from Intel can still
   # have an old Intel Homebrew in /usr/local.
   local brew_bin="$BREW_PREFIX/bin/brew"
-  [ -x "$brew_bin" ] || "install_homebrew_$CHIP"
+  if [ -x "$brew_bin" ]; then
+    ok "already installed, only upgrading"
+  else
+    "install_homebrew_$CHIP"
+  fi
   [ -x "$brew_bin" ] || die "brew not found after installation"
   eval "$("$brew_bin" shellenv)"
 
@@ -98,6 +103,33 @@ setup_homebrew() {
   info "Updating Homebrew and upgrading packages"
   brew update  || warn "brew update failed, continuing"
   brew upgrade || { warn "brew upgrade failed, continuing"; FAILED="$FAILED brew-upgrade"; }
+}
+
+configure_macos() {
+  info "macOS settings"
+
+  # Tap to click: built-in trackpad, Bluetooth trackpad, and the login session
+  if defaults write com.apple.AppleMultitouchTrackpad Clicking -bool true \
+    && defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true \
+    && defaults -currentHost write -g com.apple.mouse.tapBehavior -int 1 \
+    && defaults write -g com.apple.mouse.tapBehavior -int 1; then
+    # Apply now; if this fails the setting takes effect at the next login
+    /System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u \
+      >/dev/null 2>&1
+    ok "tap to click"
+  else
+    warn "could not turn on tap to click"
+    FAILED="$FAILED tap-to-click"
+  fi
+
+  # Never sleep, on battery or charger. `sleep 0` stops idle sleep only;
+  # disablesleep (not in the pmset manual) also covers closing the lid.
+  if sudo pmset -a sleep 0 && sudo pmset -a disablesleep 1; then
+    ok "never sleep, even with the lid closed"
+  else
+    warn "could not turn off sleep"
+    FAILED="$FAILED no-sleep"
+  fi
 }
 
 install_apps() {
@@ -120,7 +152,7 @@ install_apps() {
 configure_apps() {
   info "Opening apps for first-time setup"
   local app
-  for app in "Karabiner-Elements" "BetterDisplay" "AlDente"; do
+  for app in "Karabiner-Elements" "BetterDisplay" "AlDente" "Tailscale"; do
     if [ -d "/Applications/$app.app" ]; then
       open -a "/Applications/$app.app" || warn "could not open $app"
     fi
@@ -150,14 +182,16 @@ main() {
   info "Your Mac password is needed to install software"
   sudo -v || die "an administrator account is required"
 
+  configure_macos
   setup_homebrew
   install_apps
   configure_apps
 
   info "Finish by hand"
   cat <<'TXT'
-  - Approve the permission prompts from Karabiner, BetterDisplay and AlDente
+  - Approve the permission prompts from Karabiner, BetterDisplay, AlDente and Tailscale
     (System Settings > Privacy & Security, and General > Login Items & Extensions)
+  - Tailscale: sign in from the menu bar icon
   - AlDente: set your charge limit from the menu bar icon
   - FileZilla: if its download page opened, download it and move it to Applications
 TXT

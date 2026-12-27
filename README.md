@@ -12,14 +12,26 @@ Works on both Apple chip and Intel Macs; the script detects which one it is on.
 
 It will:
 
-1. Install Homebrew if missing, then run `brew update` and `brew upgrade`
-2. Install Google Chrome, Karabiner-Elements, BetterDisplay and AlDente
-3. Open the apps that need permissions, so you can approve them
-4. Open the FileZilla download page (FileZilla is not in Homebrew)
+1. Turn on tap to click for the trackpad
+2. Stop the Mac from sleeping, even with the lid closed
+3. Install Homebrew if missing, then run `brew update` and `brew upgrade`
+4. Install Google Chrome, Karabiner-Elements, BetterDisplay, AlDente and Tailscale
+5. Open the apps that need permissions, so you can approve them
+6. Open the FileZilla download page (FileZilla is not in Homebrew)
 
 Apps already in `/Applications` are skipped, so it is safe to run again.
 
 To add an app, add a `"cask|App Name"` line to `APPS` in `install.sh`.
+
+## Sleep
+
+The no-sleep setting also applies on battery, so a closed MacBook keeps running,
+gets warm and drains. Do not put it in a bag while it is on. To allow sleep again
+(this sets idle sleep to 10 minutes):
+
+```sh
+sudo pmset -a disablesleep 0 && sudo pmset -a sleep 10
+```
 
 ## Intel Macs
 
