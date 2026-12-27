@@ -14,6 +14,7 @@ APPS=(
 FILEZILLA_URL="https://filezilla-project.org/download.php?type=client"
 
 FAILED=""
+WANT_OCLP="no"
 
 info() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 ok()   { printf '\033[1;32m  ok\033[0m %s\n' "$*"; }
@@ -132,9 +133,27 @@ configure_macos() {
   fi
 }
 
+# OpenCore Legacy Patcher runs newer macOS on Intel Macs Apple has dropped.
+# Asked up front so the rest can run unattended. Anything but yes means no.
+ask_oclp() {
+  [ "$CHIP" = "intel" ] || return 0
+  [ ! -d "/Applications/OpenCore-Patcher.app" ] || return 0
+  local answer=""
+  info "Optional: OpenCore Legacy Patcher (OCLP)"
+  echo "  Only for older Intel Macs that Apple no longer updates. Download is about 740 MB."
+  echo "  This installs the app only; it does not patch your Mac."
+  printf '  Install it? [y/N] '
+  { read -r answer < /dev/tty; } 2>/dev/null || echo
+  case "$answer" in
+    y|Y|yes|Yes|YES) WANT_OCLP="yes" ;;
+    *) ok "skipping OCLP" ;;
+  esac
+}
+
 install_apps() {
   info "Installing apps"
   local entry cask app
+  [ "$WANT_OCLP" = "yes" ] && APPS+=("opencore-patcher|OpenCore-Patcher")
   for entry in "${APPS[@]}"; do
     cask="${entry%%|*}"
     app="${entry#*|}"
@@ -178,6 +197,8 @@ main() {
   leave_rosetta
   info "Detected chip: $CHIP"
   [ "$CHIP" = "intel" ] && warn "Homebrew has only limited support for Intel Macs"
+
+  ask_oclp
 
   info "Your Mac password is needed to install software"
   sudo -v || die "an administrator account is required"

@@ -23,6 +23,12 @@ Apps already in `/Applications` are skipped, so it is safe to run again.
 
 To add an app, add a `"cask|App Name"` line to `APPS` in `install.sh`.
 
+## OpenCore Legacy Patcher (OCLP)
+
+On Intel Macs the script asks whether to install OCLP, which runs newer macOS on
+Macs Apple no longer updates. The default is no. Only the app is installed; it does
+not patch anything until you open it and choose to. Back up your Mac first.
+
 ## Sleep
 
 The no-sleep setting also applies on battery, so a closed MacBook keeps running,
