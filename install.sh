@@ -13,13 +13,42 @@ APPS=(
 )
 FILEZILLA_URL="https://filezilla-project.org/download.php?type=client"
 
-FAILED=""
+FAILED=0
+RESULTS=""
 WANT_OCLP="no"
 
 info() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 ok()   { printf '\033[1;32m  ok\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m  !!\033[0m %s\n' "$*" >&2; }
-die()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+die()  {
+  printf '\033[1;31merror:\033[0m %s\n' "$*" >&2
+  if [ -n "$RESULTS" ]; then
+    result FAILED "Stopped early: $*"
+    print_report
+  fi
+  exit 1
+}
+
+# result STATUS NAME: remember an outcome for the report at the end
+result() {
+  RESULTS="$RESULTS$1|$2
+"
+  if [ "$1" = "FAILED" ]; then FAILED=$((FAILED + 1)); fi
+}
+
+print_report() {
+  info "Result"
+  local status name color
+  while IFS='|' read -r status name; do
+    [ -n "$status" ] || continue
+    case "$status" in
+      FAILED)           color='1;31' ;;
+      "TO DO"|SKIPPED)  color='1;33' ;;
+      *)                color='1;32' ;;
+    esac
+    printf '  \033[%sm%-18s\033[0m %s\n' "$color" "$status" "$name"
+  done <<< "$RESULTS"
+}
 
 # Sets CHIP and BREW_PREFIX. Uses sysctl because `uname -m` reports x86_64
 # on Apple chips when Terminal runs under Rosetta.
@@ -89,8 +118,10 @@ setup_homebrew() {
   local brew_bin="$BREW_PREFIX/bin/brew"
   if [ -x "$brew_bin" ]; then
     ok "already installed, only upgrading"
+    result "ALREADY INSTALLED" "Homebrew"
   else
     "install_homebrew_$CHIP"
+    [ -x "$brew_bin" ] && result INSTALLED "Homebrew"
   fi
   [ -x "$brew_bin" ] || die "brew not found after installation"
   eval "$("$brew_bin" shellenv)"
@@ -102,8 +133,18 @@ setup_homebrew() {
   ok "$brew_bin"
 
   info "Updating Homebrew and upgrading packages"
-  brew update  || warn "brew update failed, continuing"
-  brew upgrade || { warn "brew upgrade failed, continuing"; FAILED="$FAILED brew-upgrade"; }
+  if brew update; then
+    result DONE "brew update"
+  else
+    warn "brew update failed, continuing"
+    result FAILED "brew update"
+  fi
+  if brew upgrade; then
+    result DONE "brew upgrade"
+  else
+    warn "brew upgrade failed, continuing"
+    result FAILED "brew upgrade"
+  fi
 }
 
 configure_macos() {
@@ -118,18 +159,20 @@ configure_macos() {
     /System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u \
       >/dev/null 2>&1
     ok "tap to click"
+    result DONE "Tap to click"
   else
     warn "could not turn on tap to click"
-    FAILED="$FAILED tap-to-click"
+    result FAILED "Tap to click"
   fi
 
   # Never sleep, on battery or charger. `sleep 0` stops idle sleep only;
   # disablesleep (not in the pmset manual) also covers closing the lid.
   if sudo pmset -a sleep 0 && sudo pmset -a disablesleep 1; then
     ok "never sleep, even with the lid closed"
+    result DONE "Never sleep, even with the lid closed"
   else
     warn "could not turn off sleep"
-    FAILED="$FAILED no-sleep"
+    result FAILED "Never sleep, even with the lid closed"
   fi
 }
 
@@ -146,7 +189,7 @@ ask_oclp() {
   { read -r answer < /dev/tty; } 2>/dev/null || echo
   case "$answer" in
     y|Y|yes|Yes|YES) WANT_OCLP="yes" ;;
-    *) ok "skipping OCLP" ;;
+    *) ok "skipping OCLP"; result SKIPPED "OpenCore-Patcher" ;;
   esac
 }
 
@@ -159,11 +202,13 @@ install_apps() {
     app="${entry#*|}"
     if [ -d "/Applications/$app.app" ]; then
       ok "$app (already installed)"
+      result "ALREADY INSTALLED" "$app"
     elif brew install --cask "$cask"; then
       ok "$app"
+      result INSTALLED "$app"
     else
       warn "$app failed to install"
-      FAILED="$FAILED $cask"
+      result FAILED "$app"
     fi
   done
 }
@@ -180,12 +225,14 @@ configure_apps() {
   # FileZilla is not in Homebrew and its site blocks scripted downloads
   if [ -d "/Applications/FileZilla.app" ]; then
     ok "FileZilla (already installed)"
+    result "ALREADY INSTALLED" "FileZilla"
   else
     local version="Intel"
     [ "$CHIP" = "apple" ] && version="Apple silicon (arm64)"
     warn "FileZilla must be downloaded by hand. Choose the macOS $version version:"
     warn "$FILEZILLA_URL"
     open "$FILEZILLA_URL" || true
+    result "TO DO" "FileZilla: download the macOS $version version by hand"
   fi
 }
 
@@ -217,11 +264,12 @@ main() {
   - FileZilla: if its download page opened, download it and move it to Applications
 TXT
 
-  if [ -n "$FAILED" ]; then
-    warn "Failed:$FAILED. Run the script again to retry."
+  print_report
+  if [ "$FAILED" -gt 0 ]; then
+    warn "$FAILED failed. Run the script again to retry."
     exit 1
   fi
-  info "Done"
+  info "Done, nothing failed"
 }
 
 # Called last so a partially downloaded script does nothing

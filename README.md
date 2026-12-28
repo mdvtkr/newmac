@@ -19,6 +19,8 @@ It will:
 5. Open the apps that need permissions, so you can approve them
 6. Open the FileZilla download page (FileZilla is not in Homebrew)
 
+It ends with a report of what was installed, already there, skipped or failed.
+
 Apps already in `/Applications` are skipped, so it is safe to run again.
 
 To add an app, add a `"cask|App Name"` line to `APPS` in `install.sh`.
