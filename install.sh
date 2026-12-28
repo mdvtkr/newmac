@@ -10,6 +10,7 @@ APPS=(
   "betterdisplay|BetterDisplay"
   "aldente|AlDente"
   "tailscale-app|Tailscale"
+  "appcleaner|AppCleaner"
 )
 FILEZILLA_URL="https://filezilla-project.org/download.php?type=client"
 
@@ -17,6 +18,9 @@ FAILED=0
 RESULTS=""
 WANT_OCLP="no"
 CLT_TRIED="no"
+REASON=""
+FIX="none"
+LOG="$HOME/Library/Logs/newmac-install.log"
 
 info() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 ok()   { printf '\033[1;32m  ok\033[0m %s\n' "$*"; }
@@ -119,14 +123,76 @@ install_clt() {
   return 1
 }
 
-# Run a command. If it fails and Command Line Tools are missing, install them
-# and try once more.
-retry_with_clt() {
-  "$@" && return 0
-  clt_ready && return 1
-  install_clt || return 1
-  info "Trying again"
-  "$@"
+# Reads the output of a failed Homebrew step on stdin.
+# Sets REASON (for the report) and FIX (what to try, or "none").
+diagnose() {
+  local out
+  out="$(cat)"
+  has() { grep -qiE "$1" <<< "$out"; }
+
+  FIX="none"
+  if has 'no space left on device|not enough (free )?(disk )?space'; then
+    REASON="the disk is full; free up space"
+  elif has 'could not resolve host|failed to connect|couldn.t connect|timed out|connection (reset|refused)|network is unreachable|curl: \([0-9]+\)|download failed'; then
+    REASON="network or download problem"; FIX="network"
+  elif has 'already locked|another (active )?homebrew.*process|process has already locked'; then
+    REASON="another Homebrew process is running"; FIX="wait"
+  elif has 'sudo: .*(password|terminal)|incorrect password'; then
+    REASON="administrator password was needed"; FIX="sudo"
+  elif has 'sha-?256 mismatch|checksum mismatch'; then
+    REASON="downloaded file did not match its checksum"; FIX="redownload"
+  elif has 'does not run on macos|requires macos|macos .* or (newer|later) is required'; then
+    REASON="this macOS version is not supported; update macOS"
+  elif has 'xcodebuild -license|xcode license'; then
+    REASON="Xcode license not accepted; run: sudo xcodebuild -license"
+  elif has 'not writable|permission denied|operation not permitted'; then
+    REASON="no permission to write files; see the log"
+  elif has 'there is already an app at'; then
+    REASON="another copy of the app is in the way; move it to the Trash"
+  elif ! clt_ready; then
+    REASON="Command Line Tools are missing"; FIX="clt"
+  else
+    REASON="$(grep -iE '^(error|fatal|installer):' <<< "$out" | tail -n 1 | cut -c1-150)"
+    REASON="${REASON:-unknown; see the log}"
+  fi
+}
+
+# Returns 0 if it is worth trying the step again.
+apply_fix() {
+  local waited=0
+  case "$1" in
+    network)
+      until curl -fsS --max-time 5 -o /dev/null https://github.com 2>/dev/null; do
+        [ "$waited" -lt 120 ] || return 1
+        [ "$waited" -gt 0 ] || warn "No internet connection, waiting up to 2 minutes"
+        sleep 5
+        waited=$((waited + 5))
+      done ;;
+    wait)       sleep 30 ;;
+    sudo)       sudo -v ;;
+    # Never skip the checksum: get fresh package data and download again
+    redownload) brew update; brew cleanup --prune=all ;;
+    clt)        install_clt ;;
+    *)          return 1 ;;
+  esac
+}
+
+# Run a Homebrew step, logging its output. On failure find the reason, fix it
+# if possible and try again. Each kind of fix is used once per step.
+run_step() {
+  local start tried=" "
+  while :; do
+    start="$(wc -l < "$LOG")"
+    "$@" 2>&1 | tee -a "$LOG"
+    [ "${PIPESTATUS[0]}" -ne 0 ] || return 0
+
+    diagnose < <(tail -n "+$((start + 1))" "$LOG")
+    warn "Failed: $REASON"
+    case "$tried" in *" $FIX "*) return 1 ;; esac
+    tried="$tried$FIX "
+    apply_fix "$FIX" || return 1
+    info "Trying again"
+  done
 }
 
 run_homebrew_installer() {
@@ -135,9 +201,9 @@ run_homebrew_installer() {
 
 install_homebrew_apple() {
   local installer
-  installer="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" \
+  installer="$(curl -fsSL --retry 3 https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" \
     || die "could not download the Homebrew installer"
-  retry_with_clt run_homebrew_installer "$installer" || die "Homebrew installation failed"
+  run_step run_homebrew_installer "$installer" || die "Homebrew installation failed: $REASON"
 }
 
 # The official installer refuses to run on Intel, but Homebrew itself still
@@ -155,8 +221,8 @@ install_homebrew_intel() {
     || die "could not prepare $BREW_PREFIX"
 
   if [ ! -x "$BREW_PREFIX/Homebrew/bin/brew" ]; then
-    git clone https://github.com/Homebrew/brew "$BREW_PREFIX/Homebrew" \
-      || die "could not download Homebrew"
+    run_step git clone https://github.com/Homebrew/brew "$BREW_PREFIX/Homebrew" \
+      || die "could not download Homebrew: $REASON"
   fi
   ln -sf "$BREW_PREFIX/Homebrew/bin/brew" "$BREW_PREFIX/bin/brew" \
     || die "could not link brew"
@@ -184,17 +250,17 @@ setup_homebrew() {
   ok "$brew_bin"
 
   info "Updating Homebrew and upgrading packages"
-  if retry_with_clt brew update; then
+  if run_step brew update; then
     result DONE "brew update"
   else
     warn "brew update failed, continuing"
-    result FAILED "brew update"
+    result FAILED "brew update: $REASON"
   fi
-  if retry_with_clt brew upgrade; then
+  if run_step brew upgrade; then
     result DONE "brew upgrade"
   else
     warn "brew upgrade failed, continuing"
-    result FAILED "brew upgrade"
+    result FAILED "brew upgrade: $REASON"
   fi
 }
 
@@ -254,12 +320,12 @@ install_apps() {
     if [ -d "/Applications/$app.app" ]; then
       ok "$app (already installed)"
       result "ALREADY INSTALLED" "$app"
-    elif retry_with_clt brew install --cask "$cask"; then
+    elif run_step brew install --cask "$cask"; then
       ok "$app"
       result INSTALLED "$app"
     else
       warn "$app failed to install"
-      result FAILED "$app"
+      result FAILED "$app: $REASON"
     fi
   done
 }
@@ -291,6 +357,8 @@ main() {
   [ "$(uname -s)" = "Darwin" ] || die "this script only supports macOS"
   [ "$(id -u)" -ne 0 ] || die "do not run with sudo; you will be asked for your password"
 
+  mkdir -p "${LOG%/*}" && : > "$LOG" || die "cannot write $LOG"
+
   detect_chip
   leave_rosetta
   info "Detected chip: $CHIP"
@@ -318,6 +386,7 @@ TXT
   print_report
   if [ "$FAILED" -gt 0 ]; then
     warn "$FAILED failed. Run the script again to retry."
+    warn "Log: $LOG"
     exit 1
   fi
   info "Done, nothing failed"
