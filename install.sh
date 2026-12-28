@@ -11,6 +11,7 @@ APPS=(
   "aldente|AlDente"
   "tailscale-app|Tailscale"
   "appcleaner|AppCleaner"
+  "naver-whale|Whale"
 )
 FILEZILLA_URL="https://filezilla-project.org/download.php?type=client"
 
@@ -20,6 +21,7 @@ WANT_OCLP="no"
 CLT_TRIED="no"
 REASON=""
 FIX="none"
+BLOCKED_DIRS=""
 LOG="$HOME/Library/Logs/newmac-install.log"
 
 info() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
@@ -145,6 +147,9 @@ diagnose() {
     REASON="this macOS version is not supported; update macOS"
   elif has 'xcodebuild -license|xcode license'; then
     REASON="Xcode license not accepted; run: sudo xcodebuild -license"
+  elif has 'directories are not writable by your user'; then
+    REASON="Homebrew folders belong to another user; see the log"; FIX="owner"
+    BLOCKED_DIRS="$(sed -n 's#^ *\(/[^ ]*\)$#\1#p' <<< "$out" | sort -u)"
   elif has 'not writable|permission denied|operation not permitted'; then
     REASON="no permission to write files; see the log"
   elif has 'there is already an app at'; then
@@ -155,6 +160,24 @@ diagnose() {
     REASON="$(grep -iE '^(error|fatal|installer):' <<< "$out" | tail -n 1 | cut -c1-150)"
     REASON="${REASON:-unknown; see the log}"
   fi
+}
+
+# Homebrew refuses to install anything while one of its folders is not writable.
+# Packages such as Tailscale can create share/man/man8 as root on Intel Macs.
+# Only takes over root-owned folders inside Homebrew's prefix, not their files,
+# so it never takes Homebrew away from another user of this Mac.
+fix_folder_owner() {
+  local dir
+  while read -r dir; do
+    case "$dir" in
+      *..*)              return 1 ;;
+      "$BREW_PREFIX"/*)  ;;
+      *)                 return 1 ;;
+    esac
+    [ -d "$dir" ] && [ ! -L "$dir" ] && [ "$(stat -f %Su "$dir")" = "root" ] || return 1
+    warn "Taking ownership of $dir"
+    sudo chown "$(id -un)" "$dir" && sudo chmod u+w "$dir" || return 1
+  done <<< "$BLOCKED_DIRS"
 }
 
 # Returns 0 if it is worth trying the step again.
@@ -173,6 +196,7 @@ apply_fix() {
     # Never skip the checksum: get fresh package data and download again
     redownload) brew update; brew cleanup --prune=all ;;
     clt)        install_clt ;;
+    owner)      fix_folder_owner ;;
     *)          return 1 ;;
   esac
 }
@@ -267,6 +291,16 @@ setup_homebrew() {
 configure_macos() {
   info "macOS settings"
 
+  # Same as both sliders at their maximum in System Settings > Keyboard.
+  # Set before activateSettings below; may still need a new login.
+  if defaults write -g KeyRepeat -int 2 && defaults write -g InitialKeyRepeat -int 15; then
+    ok "fastest key repeat, shortest delay"
+    result DONE "Fastest key repeat, shortest delay"
+  else
+    warn "could not set key repeat"
+    result FAILED "Fastest key repeat, shortest delay"
+  fi
+
   # Tap to click: built-in trackpad, Bluetooth trackpad, and the login session
   if defaults write com.apple.AppleMultitouchTrackpad Clicking -bool true \
     && defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true \
@@ -330,6 +364,44 @@ install_apps() {
   done
 }
 
+# Same as turning off "Use graphics acceleration when available" in Whale.
+# Whale rewrites this file when it quits, so it must not be running.
+configure_whale() {
+  [ -d "/Applications/Whale.app" ] || return 0
+  local name="Whale: hardware acceleration off"
+  local dir="$HOME/Library/Application Support/Naver/Whale"
+  local file="$dir/Local State"
+  local setting='{"enabled":false}'
+  local new="$file.newmac"
+
+  if [ "$(plutil -extract hardware_acceleration_mode.enabled raw -o - "$file" 2>/dev/null)" = "false" ]; then
+    ok "$name (already set)"
+    result DONE "$name"
+    return 0
+  fi
+  if pgrep -x Whale >/dev/null; then
+    warn "Whale is open, so its settings cannot be changed"
+    result "TO DO" "$name: quit Whale and run this script again"
+    return 0
+  fi
+
+  if [ -s "$file" ]; then
+    # Write a copy first so a failure cannot damage Whale's settings
+    (umask 077; plutil -replace hardware_acceleration_mode -json "$setting" -o "$new" "$file") >/dev/null \
+      && mv -f "$new" "$file"
+  else
+    (umask 077; mkdir -p "$dir" && printf '{"hardware_acceleration_mode":%s}' "$setting" > "$file")
+  fi
+  if [ $? -eq 0 ]; then
+    ok "$name"
+    result DONE "$name"
+  else
+    rm -f "$new"
+    warn "could not turn off hardware acceleration in Whale"
+    result FAILED "$name"
+  fi
+}
+
 configure_apps() {
   info "Opening apps for first-time setup"
   local app
@@ -372,10 +444,12 @@ main() {
   configure_macos
   setup_homebrew
   install_apps
+  configure_whale
   configure_apps
 
   info "Finish by hand"
   cat <<'TXT'
+  - Log out and back in so the keyboard and trackpad settings fully apply
   - Approve the permission prompts from Karabiner, BetterDisplay, AlDente and Tailscale
     (System Settings > Privacy & Security, and General > Login Items & Extensions)
   - Tailscale: sign in from the menu bar icon
