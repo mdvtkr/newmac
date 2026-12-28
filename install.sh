@@ -16,6 +16,7 @@ FILEZILLA_URL="https://filezilla-project.org/download.php?type=client"
 FAILED=0
 RESULTS=""
 WANT_OCLP="no"
+CLT_TRIED="no"
 
 info() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 ok()   { printf '\033[1;32m  ok\033[0m %s\n' "$*"; }
@@ -74,26 +75,76 @@ leave_rosetta() {
   die "could not restart natively; turn off 'Open using Rosetta' for Terminal"
 }
 
+# Checks for a real tool, not just the path: the path can be left over and broken
+# after a macOS upgrade.
+clt_ready() {
+  local dir
+  dir="$(xcode-select -p 2>/dev/null)" && [ -x "$dir/usr/bin/git" ]
+}
+
+# Installs Apple's Command Line Tools (what `xcode-select --install` provides).
+# Tried only once per run.
+install_clt() {
+  [ "$CLT_TRIED" = "no" ] || return 1
+  CLT_TRIED="yes"
+  info "Installing Apple Command Line Tools (this can take a while)"
+
+  # This marker file makes softwareupdate offer the tools, so no window is needed
+  local marker="/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress" label
+  touch "$marker"
+  label="$(softwareupdate -l 2>/dev/null | sed -n 's/^ *\* *Label: *\(Command Line Tools.*\)$/\1/p' | sort -V | tail -n 1)"
+  if [ -n "$label" ]; then
+    sudo softwareupdate -i "$label" || warn "softwareupdate could not install them"
+  fi
+  rm -f "$marker"
+
+  if ! clt_ready; then
+    warn "Click Install in the window that opens (waiting up to 30 minutes)"
+    xcode-select --install 2>/dev/null
+    local waited=0
+    until clt_ready || [ "$waited" -ge 1800 ]; do
+      sleep 10
+      waited=$((waited + 10))
+    done
+  fi
+
+  if clt_ready; then
+    ok "Command Line Tools"
+    result INSTALLED "Command Line Tools"
+    sudo -v
+    return 0
+  fi
+  warn "Command Line Tools not installed"
+  result FAILED "Command Line Tools"
+  return 1
+}
+
+# Run a command. If it fails and Command Line Tools are missing, install them
+# and try once more.
+retry_with_clt() {
+  "$@" && return 0
+  clt_ready && return 1
+  install_clt || return 1
+  info "Trying again"
+  "$@"
+}
+
+run_homebrew_installer() {
+  NONINTERACTIVE=1 /bin/bash -c "$1"
+}
+
 install_homebrew_apple() {
   local installer
   installer="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" \
     || die "could not download the Homebrew installer"
-  NONINTERACTIVE=1 /bin/bash -c "$installer" || die "Homebrew installation failed"
+  retry_with_clt run_homebrew_installer "$installer" || die "Homebrew installation failed"
 }
 
 # The official installer refuses to run on Intel, but Homebrew itself still
 # works there (until about September 2027), so install it from git.
 install_homebrew_intel() {
-  if ! xcode-select -p >/dev/null 2>&1; then
-    info "Command Line Tools are required: click Install in the window that opens"
-    xcode-select --install 2>/dev/null
-    local waited=0
-    until xcode-select -p >/dev/null 2>&1; do
-      [ "$waited" -lt 3600 ] || die "Command Line Tools not installed; install them and run this again"
-      sleep 10
-      waited=$((waited + 10))
-    done
-    sudo -v || die "administrator access is required"
+  if ! clt_ready; then
+    install_clt || die "Command Line Tools are required; install them and run this again"
   fi
 
   local d dirs=()
@@ -133,13 +184,13 @@ setup_homebrew() {
   ok "$brew_bin"
 
   info "Updating Homebrew and upgrading packages"
-  if brew update; then
+  if retry_with_clt brew update; then
     result DONE "brew update"
   else
     warn "brew update failed, continuing"
     result FAILED "brew update"
   fi
-  if brew upgrade; then
+  if retry_with_clt brew upgrade; then
     result DONE "brew upgrade"
   else
     warn "brew upgrade failed, continuing"
@@ -203,7 +254,7 @@ install_apps() {
     if [ -d "/Applications/$app.app" ]; then
       ok "$app (already installed)"
       result "ALREADY INSTALLED" "$app"
-    elif brew install --cask "$cask"; then
+    elif retry_with_clt brew install --cask "$cask"; then
       ok "$app"
       result INSTALLED "$app"
     else

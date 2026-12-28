@@ -23,6 +23,9 @@ It ends with a report of what was installed, already there, skipped or failed.
 
 Apps already in `/Applications` are skipped, so it is safe to run again.
 
+If a Homebrew step fails and Apple's Command Line Tools are missing, the script installs
+them and tries that step again.
+
 To add an app, add a `"cask|App Name"` line to `APPS` in `install.sh`.
 
 ## OpenCore Legacy Patcher (OCLP)
@@ -44,6 +47,6 @@ sudo pmset -a disablesleep 0 && sudo pmset -a sleep 10
 ## Intel Macs
 
 Homebrew's official installer no longer supports Intel, so the script installs
-Homebrew from git into `/usr/local`. This needs Apple's Command Line Tools; click
-Install when macOS asks. Homebrew plans to stop running on Intel in or after
+Homebrew from git into `/usr/local`. This needs Apple's Command Line Tools, which
+the script installs first if they are missing. Homebrew plans to stop running on Intel in or after
 September 2027.
