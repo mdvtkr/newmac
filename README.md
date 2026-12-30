@@ -14,11 +14,15 @@ It will:
 
 1. Turn on tap to click, the fastest key repeat and the shortest repeat delay
 2. Stop the Mac from sleeping, even with the lid closed
-3. Install Homebrew if missing, then run `brew update` and `brew upgrade`
-4. Install Google Chrome, Karabiner-Elements, BetterDisplay, AlDente, Tailscale,
-   AppCleaner (needs macOS 15 or later) and Naver Whale (with hardware acceleration off)
-5. Open the apps that need permissions, so you can approve them
-6. Open the FileZilla download page (FileZilla is not in Homebrew)
+3. Clear the Dock down to Finder, Launchpad (called Apps on macOS 26), App Store,
+   System Settings, Downloads and Trash, and hide recent apps
+4. Install Homebrew if missing, then run `brew update` and `brew upgrade`
+5. Install Google Chrome, Karabiner-Elements, BetterDisplay, AlDente, Tailscale,
+   AppCleaner (needs macOS 15 or later), Naver Whale (with hardware acceleration off)
+   and Visual Studio Code
+6. Install the command line tools Claude Code (`claude`) and Antigravity CLI (`agy`)
+7. Open the apps that need permissions, so you can approve them
+8. Open the FileZilla download page (FileZilla is not in Homebrew)
 
 It ends with a report of what was installed, already there, skipped or failed.
 
@@ -30,12 +34,24 @@ Command Line Tools, Homebrew folders owned by root) and tries again. Otherwise t
 is saved in `~/Library/Logs/newmac-install.log`.
 
 To add an app, add a `"cask|App Name"` line to `APPS` in `install.sh`.
+For a command line tool, add a `"cask|command|Name"` line to `CLIS`.
 
 ## OpenCore Legacy Patcher (OCLP)
 
 On Intel Macs the script asks whether to install OCLP, which runs newer macOS on
 Macs Apple no longer updates. The default is no. Only the app is installed; it does
 not patch anything until you open it and choose to. Back up your Mac first.
+
+## Dock
+
+The Dock is cleared only the first time, so running the script again keeps icons you
+added since. Open apps still show in the Dock while they run. To get the old Dock back:
+
+```sh
+defaults import com.apple.dock ~/Library/Preferences/newmac-dock-backup.plist && killall Dock
+```
+
+To clear it again, delete that backup file and run the script.
 
 ## Sleep
 

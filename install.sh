@@ -12,6 +12,12 @@ APPS=(
   "tailscale-app|Tailscale"
   "appcleaner|AppCleaner"
   "naver-whale|Whale"
+  "visual-studio-code|Visual Studio Code"
+)
+# Command line tools: Homebrew cask | command | name
+CLIS=(
+  "claude-code@latest|claude|Claude Code"
+  "antigravity-cli|agy|Antigravity CLI (agy)"
 )
 FILEZILLA_URL="https://filezilla-project.org/download.php?type=client"
 
@@ -327,6 +333,49 @@ configure_macos() {
   fi
 }
 
+# dock_tile TYPE PATH [EXTRA]: one Dock item in the format macOS stores
+dock_tile() {
+  printf '<dict><key>tile-type</key><string>%s</string><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>%s</string><key>_CFURLStringType</key><integer>0</integer></dict>%s</dict></dict>' "$1" "$2" "${3:-}"
+}
+
+# Keep only Launchpad, App Store, System Settings and Downloads in the Dock.
+# Finder and Trash are always there. Runs once per user, so that running the
+# script again does not remove icons added later; the backup marks it as done.
+configure_dock() {
+  info "Cleaning up the Dock"
+  local name="Dock: only the basic icons"
+  local backup="$HOME/Library/Preferences/newmac-dock-backup.plist"
+  local tiles=() app
+
+  if [ -f "$backup" ]; then
+    ok "$name (done before, left as it is)"
+    result SKIPPED "$name (done before)"
+    return 0
+  fi
+
+  # Apps replaced Launchpad in macOS 26; System Settings was System Preferences before 13
+  for app in "Apps" "Launchpad" "App Store" "System Settings" "System Preferences"; do
+    if [ -d "/System/Applications/$app.app" ]; then
+      tiles+=("$(dock_tile file-tile "/System/Applications/$app.app")")
+    fi
+  done
+
+  if [ "${#tiles[@]}" -gt 0 ] \
+    && { [ -f "$backup.new" ] || defaults export com.apple.dock "$backup.new"; } \
+    && defaults write com.apple.dock persistent-apps -array "${tiles[@]}" \
+    && defaults write com.apple.dock persistent-others -array \
+      "$(dock_tile directory-tile "$HOME/Downloads" '<key>arrangement</key><integer>2</integer><key>showas</key><integer>1</integer>')" \
+    && defaults write com.apple.dock show-recents -bool false \
+    && mv -f "$backup.new" "$backup"; then
+    killall Dock 2>/dev/null || true
+    ok "$name"
+    result DONE "$name"
+  else
+    warn "could not change the Dock"
+    result FAILED "$name"
+  fi
+}
+
 # OpenCore Legacy Patcher runs newer macOS on Intel Macs Apple has dropped.
 # Asked up front so the rest can run unattended. Anything but yes means no.
 ask_oclp() {
@@ -360,6 +409,25 @@ install_apps() {
     else
       warn "$app failed to install"
       result FAILED "$app: $REASON"
+    fi
+  done
+}
+
+install_clis() {
+  info "Installing command line tools"
+  local entry cask cmd name
+  for entry in "${CLIS[@]}"; do
+    IFS='|' read -r cask cmd name <<< "$entry"
+    # Their own installers use ~/.local/bin, which may not be in PATH
+    if command -v "$cmd" >/dev/null || [ -x "$HOME/.local/bin/$cmd" ]; then
+      ok "$name (already installed)"
+      result "ALREADY INSTALLED" "$name"
+    elif run_step brew install --cask "$cask"; then
+      ok "$name"
+      result INSTALLED "$name"
+    else
+      warn "$name failed to install"
+      result FAILED "$name: $REASON"
     fi
   done
 }
@@ -442,8 +510,10 @@ main() {
   sudo -v || die "an administrator account is required"
 
   configure_macos
+  configure_dock
   setup_homebrew
   install_apps
+  install_clis
   configure_whale
   configure_apps
 
@@ -453,6 +523,7 @@ main() {
   - Approve the permission prompts from Karabiner, BetterDisplay, AlDente and Tailscale
     (System Settings > Privacy & Security, and General > Login Items & Extensions)
   - Tailscale: sign in from the menu bar icon
+  - Claude Code and Antigravity CLI: run claude and agy in a new Terminal window to sign in
   - AlDente: set your charge limit from the menu bar icon
   - FileZilla: if its download page opened, download it and move it to Applications
 TXT
