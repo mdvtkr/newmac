@@ -18,8 +18,8 @@ It will:
    System Settings, Downloads and Trash, and hide recent apps
 4. Install Homebrew if missing, then run `brew update` and `brew upgrade`
 5. Install Google Chrome, Karabiner-Elements, BetterDisplay, AlDente, Tailscale,
-   AppCleaner (needs macOS 15 or later), Naver Whale (with hardware acceleration off)
-   and Visual Studio Code
+   AppCleaner (needs macOS 15 or later), Naver Whale (with hardware acceleration off),
+   Visual Studio Code and Fork (a Git app)
 6. Install the command line tools Claude Code (`claude`) and Antigravity CLI (`agy`)
 7. Open the apps that need permissions, so you can approve them
 8. Open the FileZilla download page (FileZilla is not in Homebrew)

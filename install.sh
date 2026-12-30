@@ -13,6 +13,7 @@ APPS=(
   "appcleaner|AppCleaner"
   "naver-whale|Whale"
   "visual-studio-code|Visual Studio Code"
+  "fork|Fork"
 )
 # Command line tools: Homebrew cask | command | name
 CLIS=(
