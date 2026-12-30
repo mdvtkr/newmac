@@ -19,12 +19,14 @@ It will:
    AppCleaner (needs macOS 15 or later), Naver Whale (with hardware acceleration off),
    Visual Studio Code and Fork (a Git app)
 5. Install the command line tools Claude Code (`claude`) and Antigravity CLI (`agy`)
-6. Clear the Dock down to Finder, Launchpad (called Apps on macOS 26), Google Chrome,
+6. Add the aliases in `profile` to `~/.zprofile` and set the history size in `~/.zshrc`
+   (both go in `~/.bash_profile` if the default shell is bash)
+7. Clear the Dock down to Finder, Launchpad (called Apps on macOS 26), Google Chrome,
    Visual Studio Code, Terminal, App Store, System Settings, Downloads and Trash, and
    hide recent apps
-7. On Intel Macs with Turbo Boost, install Turbo Boost Switcher to keep Turbo Boost off
-8. Open the apps that need permissions, so you can approve them
-9. Open the FileZilla download page (FileZilla is not in Homebrew)
+8. On Intel Macs with Turbo Boost, install Turbo Boost Switcher to keep Turbo Boost off
+9. Open the apps that need permissions, so you can approve them
+10. Open the FileZilla download page (FileZilla is not in Homebrew)
 
 It ends with a report of what was installed, already there, skipped or failed.
 
@@ -37,6 +39,11 @@ is saved in `~/Library/Logs/newmac-install.log`.
 
 To add an app, add a `"cask|App Name"` line to `APPS` in `install.sh`.
 For a command line tool, add a `"cask|command|Name"` line to `CLIS`.
+
+To change the shell aliases, edit `profile` and run the script again. In each shell file it
+only replaces its own part, between the `newmac profile` marker lines, and saves the previous
+version next to it with `.newmac-backup` added to the name. This repo is public, so keep
+passwords and keys out of `profile`.
 
 ## OpenCore Legacy Patcher (OCLP)
 

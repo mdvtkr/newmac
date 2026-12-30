@@ -20,6 +20,7 @@ CLIS=(
   "claude-code@latest|claude|Claude Code"
   "antigravity-cli|agy|Antigravity CLI (agy)"
 )
+PROFILE_URL="https://raw.githubusercontent.com/mdvtkr/newmac/main/profile"
 FILEZILLA_URL="https://filezilla-project.org/download.php?type=client"
 
 FAILED=0
@@ -275,8 +276,8 @@ setup_homebrew() {
   eval "$("$brew_bin" shellenv)"
 
   # Make brew available in new terminal windows
-  if ! grep -qsF "$brew_bin shellenv" "$HOME/.zprofile"; then
-    printf '\neval "$(%s shellenv)"\n' "$brew_bin" >> "$HOME/.zprofile"
+  if ! grep -qsF "$brew_bin shellenv" "$LOGIN_FILE"; then
+    printf '\neval "$(%s shellenv)"\n' "$brew_bin" >> "$LOGIN_FILE"
   fi
   ok "$brew_bin"
 
@@ -438,6 +439,82 @@ install_clis() {
   done
 }
 
+# Sets LOGIN_SHELL to the user's default shell, zsh or bash, and LOGIN_FILE to the
+# file it reads in new Terminal windows.
+detect_shell() {
+  local path file
+  path="$(dscl . -read "/Users/$(id -un)" UserShell 2>/dev/null | awk '{print $2}')"
+  LOGIN_SHELL="zsh"
+  LOGIN_FILE="$HOME/.zprofile"
+  case "${path:-${SHELL:-}}" in
+    */bash)
+      LOGIN_SHELL="bash"
+      LOGIN_FILE="$HOME/.bash_profile"
+      # bash reads only the first of these that exists
+      for file in .bash_profile .bash_login .profile; do
+        if [ -f "$HOME/$file" ]; then LOGIN_FILE="$HOME/$file"; break; fi
+      done
+      ;;
+  esac
+}
+
+# write_block FILE TEXT NAME: put TEXT in FILE between two marker lines. Anything
+# outside the markers is kept; running again replaces what is between them.
+write_block() {
+  local file="$1" text="$2" name="$3" old=""
+  local start="# >>> newmac profile >>>" end="# <<< newmac profile <<<"
+
+  if [ -f "$file" ]; then
+    if grep -qxF "$start" "$file" && ! grep -qxF "$end" "$file"; then
+      warn "$file has the start marker but not the end marker"
+      result FAILED "$name: remove the line '$start' and run again"
+      return 0
+    fi
+    old="$(awk -v s="$start" -v e="$end" '$0 == s {skip=1} !skip {print} $0 == e {skip=0}' "$file")"
+  fi
+  [ -z "$old" ] || old="$old"$'\n\n'
+  if { [ ! -f "$file" ] || cp -p "$file" "$file.newmac-backup"; } \
+    && printf '%s\n' "$old$start" "$text" "$end" > "$file"; then
+    ok "$name"
+    result DONE "$name"
+  else
+    warn "could not write $file"
+    result FAILED "$name"
+  fi
+}
+
+# Add the `profile` file from this repo and the history size to the shell's files
+configure_profile() {
+  info "Shell profile ($LOGIN_SHELL)"
+  local name="Aliases (~/${LOGIN_FILE##*/})"
+  local text history
+
+  # Use the file next to this script, or download it when run with curl
+  if [ -z "${BASH_EXECUTION_STRING:-}" ] && [ -f "$(dirname "$0")/profile" ]; then
+    text="$(cat "$(dirname "$0")/profile")"
+  else
+    text="$(curl -fsSL --retry 3 "$PROFILE_URL")"
+  fi
+  # The aliases that open and reload the profile must point to this shell's file
+  text="${text//.zprofile/${LOGIN_FILE##*/}}"
+  if [ -z "$text" ] || ! printf '%s\n' "$text" | "$LOGIN_SHELL" -n 2>> "$LOG"; then
+    warn "could not get the profile, or it has a syntax error"
+    result FAILED "$name"
+    text=""
+  fi
+
+  if [ "$LOGIN_SHELL" = "bash" ]; then
+    history=$'# Commands to remember: in memory, in the history file\nHISTSIZE=1000\nHISTFILESIZE=2000'
+    [ -z "$text" ] || write_block "$LOGIN_FILE" "$text"$'\n\n'"$history" "Aliases and history size (~/${LOGIN_FILE##*/})"
+  else
+    # Not in ~/.zprofile, because /etc/zshrc runs after it and resets HISTSIZE.
+    # zsh cannot save more than it keeps in memory, so both are the same.
+    history=$'# Commands to remember: in memory, in the history file\nHISTSIZE=2000\nSAVEHIST=2000'
+    [ -z "$text" ] || write_block "$LOGIN_FILE" "$text" "$name"
+    write_block "$HOME/.zshrc" "$history" "History size (~/.zshrc)"
+  fi
+}
+
 # Same as turning off "Use graphics acceleration when available" in Whale.
 # Whale rewrites this file when it quits, so it must not be running.
 configure_whale() {
@@ -597,6 +674,7 @@ main() {
 
   detect_chip
   leave_rosetta
+  detect_shell
   info "Detected chip: $CHIP"
   [ "$CHIP" = "intel" ] && warn "Homebrew has only limited support for Intel Macs"
 
@@ -609,6 +687,7 @@ main() {
   setup_homebrew
   install_apps
   install_clis
+  configure_profile
   configure_dock
   configure_whale
   configure_turbo_boost
