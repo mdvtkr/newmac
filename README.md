@@ -14,13 +14,14 @@ It will:
 
 1. Turn on tap to click, the fastest key repeat and the shortest repeat delay
 2. Stop the Mac from sleeping, even with the lid closed
-3. Clear the Dock down to Finder, Launchpad (called Apps on macOS 26), App Store,
-   System Settings, Downloads and Trash, and hide recent apps
-4. Install Homebrew if missing, then run `brew update` and `brew upgrade`
-5. Install Google Chrome, Karabiner-Elements, BetterDisplay, AlDente, Tailscale,
+3. Install Homebrew if missing, then run `brew update` and `brew upgrade`
+4. Install Google Chrome, Karabiner-Elements, BetterDisplay, AlDente, Tailscale,
    AppCleaner (needs macOS 15 or later), Naver Whale (with hardware acceleration off),
    Visual Studio Code and Fork (a Git app)
-6. Install the command line tools Claude Code (`claude`) and Antigravity CLI (`agy`)
+5. Install the command line tools Claude Code (`claude`) and Antigravity CLI (`agy`)
+6. Clear the Dock down to Finder, Launchpad (called Apps on macOS 26), Google Chrome,
+   Visual Studio Code, Terminal, App Store, System Settings, Downloads and Trash, and
+   hide recent apps
 7. On Intel Macs with Turbo Boost, install Turbo Boost Switcher to keep Turbo Boost off
 8. Open the apps that need permissions, so you can approve them
 9. Open the FileZilla download page (FileZilla is not in Homebrew)

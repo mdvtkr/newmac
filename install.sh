@@ -339,8 +339,9 @@ dock_tile() {
   printf '<dict><key>tile-type</key><string>%s</string><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>%s</string><key>_CFURLStringType</key><integer>0</integer></dict>%s</dict></dict>' "$1" "$2" "${3:-}"
 }
 
-# Keep only Launchpad, App Store, System Settings and Downloads in the Dock.
-# Finder and Trash are always there. Runs once per user, so that running the
+# Keep only Launchpad, Chrome, VS Code, Terminal, App Store, System Settings and
+# Downloads in the Dock. Finder and Trash are always there. Must run after
+# install_apps, because apps that are missing are left out. Runs once per user, so that running the
 # script again does not remove icons added later; the backup marks it as done.
 configure_dock() {
   info "Cleaning up the Dock"
@@ -355,9 +356,12 @@ configure_dock() {
   fi
 
   # Apps replaced Launchpad in macOS 26; System Settings was System Preferences before 13
-  for app in "Apps" "Launchpad" "App Store" "System Settings" "System Preferences"; do
-    if [ -d "/System/Applications/$app.app" ]; then
-      tiles+=("$(dock_tile file-tile "/System/Applications/$app.app")")
+  for app in "/System/Applications/Apps.app" "/System/Applications/Launchpad.app" \
+    "/Applications/Google Chrome.app" "/Applications/Visual Studio Code.app" \
+    "/System/Applications/Utilities/Terminal.app" "/System/Applications/App Store.app" \
+    "/System/Applications/System Settings.app" "/System/Applications/System Preferences.app"; do
+    if [ -d "$app" ]; then
+      tiles+=("$(dock_tile file-tile "$app")")
     fi
   done
 
@@ -602,10 +606,10 @@ main() {
   sudo -v || die "an administrator account is required"
 
   configure_macos
-  configure_dock
   setup_homebrew
   install_apps
   install_clis
+  configure_dock
   configure_whale
   configure_turbo_boost
   configure_apps
