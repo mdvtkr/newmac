@@ -398,6 +398,7 @@ install_apps() {
   info "Installing apps"
   local entry cask app
   [ "$WANT_OCLP" = "yes" ] && APPS+=("opencore-patcher|OpenCore-Patcher")
+  has_turbo_boost && APPS+=("turbo-boost-switcher|Turbo Boost Switcher")
   for entry in "${APPS[@]}"; do
     cask="${entry%%|*}"
     app="${entry#*|}"
@@ -471,6 +472,96 @@ configure_whale() {
   fi
 }
 
+# Only Intel CPUs have Turbo Boost, and not all of them. Macs without it
+# report 0 or do not have this value at all.
+has_turbo_boost() {
+  [ "$CHIP" = "intel" ] \
+    && [ "$(sysctl -n machdep.cpu.thermal.dynamic_acceleration 2>/dev/null)" = "1" ]
+}
+
+# Prints a startup task that runs as root, so it needs no password. It loads the
+# kernel extension at boot and again after sleep, which can turn Turbo Boost back
+# on. Turning Turbo Boost on by hand lasts until the next restart.
+turbo_boost_daemon() {
+  cat <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.newmac.turbo-boost-off</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-c</string>
+    <string>
+kext=/Library/Extensions/DisableTurboBoost.kext
+loaded() { kextstat 2>/dev/null | grep -F com.rugarciap.DisableTurboBoost >/dev/null; }
+for try in 1 2 3 4 5; do
+  if loaded; then break; fi
+  kextutil "$kext"
+  sleep 10
+done
+woke="$(sysctl -n kern.waketime)"
+while sleep 60; do
+  now="$(sysctl -n kern.waketime)"
+  if [ "$now" = "$woke" ]; then continue; fi
+  woke="$now"
+  if loaded; then kextunload "$kext"; kextutil "$kext"; fi
+done
+    </string>
+  </array>
+</dict>
+</plist>
+PLIST
+}
+
+# macOS has no setting for Turbo Boost. Turbo Boost Switcher comes with a kernel
+# extension that turns it off, but the free app asks for a password to load it.
+# So load it with a startup task instead; the app does not need to be open.
+configure_turbo_boost() {
+  has_turbo_boost || return 0
+  local source="/Applications/tbswitcher_resources/DisableTurboBoost.64bits.kext"
+  [ -d "$source" ] || return 0
+  info "Turning off Turbo Boost"
+  local name="Turbo Boost off"
+  # Root runs these, so they must be where only root can change them
+  local kext="/Library/Extensions/DisableTurboBoost.kext"
+  local daemon="/Library/LaunchDaemons/com.newmac.turbo-boost-off.plist"
+
+  # Copy it unchanged: it is not signed, and macOS only accepts this exact build
+  if ! diff -rq "$source" "$kext" >/dev/null 2>&1; then
+    if ! { sudo rm -rf "$kext" && sudo ditto "$source" "$kext"; }; then
+      warn "could not copy the kernel extension"
+      result FAILED "$name"
+      return 0
+    fi
+  fi
+  if ! { sudo chown -R root:wheel "$kext" && sudo chmod -R go-w "$kext" \
+    && turbo_boost_daemon | sudo tee "$daemon" >/dev/null \
+    && sudo chown root:wheel "$daemon" && sudo chmod 644 "$daemon"; }; then
+    warn "could not add the startup task"
+    result FAILED "$name"
+    return 0
+  fi
+
+  # The first try makes macOS show the Allow button
+  turbo_boost_is_off || sudo kextutil "$kext" >> "$LOG" 2>&1
+  if turbo_boost_is_off; then
+    ok "$name"
+    result DONE "$name"
+  else
+    warn "Turbo Boost stays on until you allow its kernel extension"
+    result "TO DO" "$name: allow the kernel extension in Privacy & Security, then restart"
+  fi
+}
+
+turbo_boost_is_off() {
+  kextstat 2>/dev/null | grep -F com.rugarciap.DisableTurboBoost >/dev/null
+}
+
 configure_apps() {
   info "Opening apps for first-time setup"
   local app
@@ -516,6 +607,7 @@ main() {
   install_apps
   install_clis
   configure_whale
+  configure_turbo_boost
   configure_apps
 
   info "Finish by hand"

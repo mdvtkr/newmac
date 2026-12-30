@@ -21,8 +21,9 @@ It will:
    AppCleaner (needs macOS 15 or later), Naver Whale (with hardware acceleration off),
    Visual Studio Code and Fork (a Git app)
 6. Install the command line tools Claude Code (`claude`) and Antigravity CLI (`agy`)
-7. Open the apps that need permissions, so you can approve them
-8. Open the FileZilla download page (FileZilla is not in Homebrew)
+7. On Intel Macs with Turbo Boost, install Turbo Boost Switcher to keep Turbo Boost off
+8. Open the apps that need permissions, so you can approve them
+9. Open the FileZilla download page (FileZilla is not in Homebrew)
 
 It ends with a report of what was installed, already there, skipped or failed.
 
@@ -61,6 +62,26 @@ gets warm and drains. Do not put it in a bag while it is on. To allow sleep agai
 
 ```sh
 sudo pmset -a disablesleep 0 && sudo pmset -a sleep 10
+```
+
+## Turbo Boost
+
+Only some Intel Macs have Turbo Boost; on all others this step is skipped. Turning it off
+makes the Mac cooler and quieter, but slower under heavy load. macOS has no setting for it,
+so the script installs Turbo Boost Switcher, which comes with a kernel extension that does it.
+
+The free app asks for your password at each login, so a startup task loads the kernel
+extension instead. Leave "open at login" and "disable at launch" off in the app; you only
+need it to turn Turbo Boost on or off by hand, which still asks for your password.
+
+The first time, allow the kernel extension in System Settings > Privacy & Security (it may
+be listed as "Legacy Developer") and restart. It is unsigned, and macOS accepts it only
+because Apple keeps this exact build on an exception list, so a macOS update could stop it.
+
+To keep Turbo Boost on, run this and restart. Running the setup script again turns it off again.
+
+```sh
+sudo rm -rf /Library/LaunchDaemons/com.newmac.turbo-boost-off.plist /Library/Extensions/DisableTurboBoost.kext
 ```
 
 ## Intel Macs
