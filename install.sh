@@ -334,6 +334,18 @@ configure_macos() {
     warn "could not turn off sleep"
     result FAILED "Never sleep, even with the lid closed"
   fi
+
+  # Wake on LAN, on the charger only. It matters if sleep is allowed again. Read the
+  # setting back, because some Macs or networks may not offer it.
+  if sudo pmset -c womp 1 \
+    && pmset -g custom | awk '/^AC Power/ {ac = 1; next} /^[^ ]/ {ac = 0}
+      ac && $1 == "womp" && $2 == 1 {found = 1} END {exit !found}'; then
+    ok "Wake on LAN, when plugged in"
+    result DONE "Wake on LAN, when plugged in"
+  else
+    warn "could not turn on Wake on LAN"
+    result FAILED "Wake on LAN, when plugged in"
+  fi
 }
 
 # dock_tile TYPE PATH [EXTRA]: one Dock item in the format macOS stores

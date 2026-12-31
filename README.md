@@ -13,7 +13,7 @@ Works on both Apple chip and Intel Macs; the script detects which one it is on.
 It will:
 
 1. Turn on tap to click, the fastest key repeat and the shortest repeat delay
-2. Stop the Mac from sleeping, even with the lid closed
+2. Stop the Mac from sleeping, even with the lid closed, and turn on Wake on LAN
 3. Install Homebrew if missing, then run `brew update` and `brew upgrade`
 4. Install Google Chrome, Karabiner-Elements, BetterDisplay, AlDente, Tailscale,
    AppCleaner (needs macOS 15 or later), Naver Whale (with hardware acceleration off),
@@ -73,6 +73,11 @@ gets warm and drains. Do not put it in a bag while it is on. To allow sleep agai
 ```sh
 sudo pmset -a disablesleep 0 && sudo pmset -a sleep 10
 ```
+
+Wake on LAN is on when the Mac is plugged in, so if you allow sleep again, another device
+on the same network can wake it. It cannot turn on a Mac that is shut down, and some USB
+Ethernet adapters do not support it. To turn it off, run `sudo pmset -c womp 0`; running the
+script again turns it back on.
 
 ## Turbo Boost
 
