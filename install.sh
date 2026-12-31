@@ -21,6 +21,7 @@ CLIS=(
   "antigravity-cli|agy|Antigravity CLI (agy)"
 )
 PROFILE_URL="https://raw.githubusercontent.com/mdvtkr/newmac/main/profile"
+THEME_URL="https://raw.githubusercontent.com/mdvtkr/CliAgentTheme/main/install.sh"
 FILEZILLA_URL="https://filezilla-project.org/download.php?type=client"
 
 FAILED=0
@@ -439,6 +440,34 @@ install_clis() {
   done
 }
 
+# Download it completely first, so a broken download never runs half a script
+run_theme_installer() {
+  local installer
+  installer="$(curl -fsSL --retry 3 "$THEME_URL")" && [ -n "$installer" ] || return 1
+  sh -c "$installer"
+}
+
+# Color theme for Claude Code and Antigravity CLI. Must run after install_clis.
+# Running it again updates the theme and keeps the other settings of both tools.
+configure_cli_theme() {
+  local name="Claude Code and agy theme" entry cask cmd label found="no"
+  for entry in "${CLIS[@]}"; do
+    IFS='|' read -r cask cmd label <<< "$entry"
+    if command -v "$cmd" >/dev/null || [ -x "$HOME/.local/bin/$cmd" ]; then found="yes"; fi
+  done
+  info "Installing the $name"
+  if [ "$found" = "no" ]; then
+    warn "neither tool is installed, skipping the theme"
+    result SKIPPED "$name"
+  elif run_step run_theme_installer; then
+    ok "$name"
+    result DONE "$name"
+  else
+    warn "could not install the theme"
+    result FAILED "$name: $REASON"
+  fi
+}
+
 # Sets LOGIN_SHELL to the user's default shell, zsh or bash, and LOGIN_FILE to the
 # file it reads in new Terminal windows.
 detect_shell() {
@@ -694,6 +723,7 @@ main() {
   setup_homebrew
   install_apps
   install_clis
+  configure_cli_theme
   configure_profile
   configure_dock
   configure_whale
