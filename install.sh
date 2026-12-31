@@ -628,6 +628,13 @@ configure_turbo_boost() {
     return 0
   fi
 
+  # While open, the app reloads the kernel extension itself after every sleep and
+  # asks for a password. The startup task already does that, so keep it closed.
+  # pkill ends it without its own quit steps, which can turn Turbo Boost back on.
+  pkill -x "Turbo Boost Switcher" || true
+  osascript -e 'tell application "System Events" to delete (every login item whose name is "Turbo Boost Switcher")' \
+    >> "$LOG" 2>&1 || warn "could not stop Turbo Boost Switcher from opening at login"
+
   # The first try makes macOS show the Allow button
   turbo_boost_is_off || sudo kextutil "$kext" >> "$LOG" 2>&1
   if turbo_boost_is_off; then

@@ -79,8 +79,14 @@ makes the Mac cooler and quieter, but slower under heavy load. macOS has no sett
 so the script installs Turbo Boost Switcher, which comes with a kernel extension that does it.
 
 The free app asks for your password at each login, so a startup task loads the kernel
-extension instead. Leave "open at login" and "disable at launch" off in the app; you only
-need it to turn Turbo Boost on or off by hand, which still asks for your password.
+extension instead, and reloads it after sleep. Leave "open at login" and "disable at launch"
+off in the app; you only need it to turn Turbo Boost on or off by hand, which still asks for
+your password.
+
+Do not leave the app open: it then asks for your password each time the Mac wakes, such as
+when you open the lid. The script closes it and stops it opening at login. Quitting from its
+menu turns Turbo Boost back on until the next restart; to close it and keep Turbo Boost off,
+run `pkill -x "Turbo Boost Switcher"`.
 
 The first time, allow the kernel extension in System Settings > Privacy & Security (it may
 be listed as "Legacy Developer") and restart. It is unsigned, and macOS accepts it only
