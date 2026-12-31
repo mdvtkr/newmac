@@ -20,6 +20,7 @@ It will:
    Visual Studio Code and Fork (a Git app)
 5. Install the command line tools Claude Code (`claude`) and Antigravity CLI (`agy`),
    then apply the [CliAgentTheme](https://github.com/mdvtkr/CliAgentTheme) color theme to both
+   and stop Claude Code adding lines about AI to commit messages and pull requests
 6. Add the aliases in `profile` to `~/.zprofile` and set the history size in `~/.zshrc`
    (both go in `~/.bash_profile` if the default shell is bash)
 7. Clear the Dock down to Finder, Launchpad (called Apps on macOS 26), Google Chrome,

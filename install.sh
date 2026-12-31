@@ -468,6 +468,35 @@ configure_cli_theme() {
   fi
 }
 
+# Stop Claude Code adding "Co-Authored-By: Claude" to commit messages and its
+# "Generated with" line to pull requests. Keeps the other settings in the file.
+configure_commit_messages() {
+  local name="Claude Code: no AI lines in commit messages"
+  local file="$HOME/.claude/settings.json"
+  local setting='{"commit":"","pr":""}'
+  local new="$file.newmac"
+
+  info "Turning off AI lines in commit messages"
+  if [ -s "$file" ]; then
+    # Write a copy first so a failure cannot damage the settings. The copy is then
+    # written into the file, not moved over it, in case the file is a link.
+    (umask 077; plutil -replace attribution -json "$setting" -o "$new" "$file" \
+      && plutil -convert json -r -o "$new" "$new") >> "$LOG" 2>&1 \
+      && cp -p "$file" "$file.newmac-backup" \
+      && cat "$new" > "$file"
+  else
+    mkdir -p "${file%/*}" && printf '{\n  "attribution": %s\n}\n' "$setting" > "$file"
+  fi
+  if [ $? -eq 0 ]; then
+    ok "$name"
+    result DONE "$name"
+  else
+    warn "could not change $file"
+    result FAILED "$name: check that $file is valid JSON"
+  fi
+  rm -f "$new"
+}
+
 # Sets LOGIN_SHELL to the user's default shell, zsh or bash, and LOGIN_FILE to the
 # file it reads in new Terminal windows.
 detect_shell() {
@@ -724,6 +753,7 @@ main() {
   install_apps
   install_clis
   configure_cli_theme
+  configure_commit_messages
   configure_profile
   configure_dock
   configure_whale
