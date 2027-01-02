@@ -27,7 +27,7 @@ It will:
    Visual Studio Code, Terminal, App Store, System Settings, Downloads and Trash, and
    hide recent apps
 8. On Intel Macs with Turbo Boost, install Turbo Boost Switcher to keep Turbo Boost off
-9. Open the apps that need permissions, so you can approve them
+9. Open the newly installed apps that need permissions, so you can approve them
 10. Open the FileZilla download page (FileZilla is not in Homebrew)
 
 It ends with a report of what was installed, already there, skipped or failed.

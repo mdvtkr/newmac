@@ -31,6 +31,7 @@ CLT_TRIED="no"
 REASON=""
 FIX="none"
 BLOCKED_DIRS=""
+NEW_APPS="|"
 LOG="$HOME/Library/Logs/newmac-install.log"
 
 info() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
@@ -426,6 +427,7 @@ install_apps() {
     elif run_step brew install --cask "$cask"; then
       ok "$app"
       result INSTALLED "$app"
+      NEW_APPS="$NEW_APPS$app|"
     else
       warn "$app failed to install"
       result FAILED "$app: $REASON"
@@ -721,12 +723,13 @@ turbo_boost_is_off() {
 }
 
 configure_apps() {
-  info "Opening apps for first-time setup"
+  info "Opening newly installed apps for first-time setup"
   local app
   for app in "Karabiner-Elements" "BetterDisplay" "AlDente" "Tailscale"; do
-    if [ -d "/Applications/$app.app" ]; then
-      open -a "/Applications/$app.app" || warn "could not open $app"
-    fi
+    # Apps that were already there have been set up before
+    case "$NEW_APPS" in
+      *"|$app|"*) open -a "/Applications/$app.app" || warn "could not open $app" ;;
+    esac
   done
 
   # FileZilla is not in Homebrew and its site blocks scripted downloads
